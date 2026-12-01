@@ -1,4 +1,15 @@
-import { Briefcase, CheckCircle2, Clock, FolderKanban, Palmtree, User, CalendarOff } from 'lucide-react';
+import { useRef } from 'react';
+import {
+  Briefcase,
+  CalendarOff,
+  CheckCircle2,
+  Clock,
+  Download,
+  FolderKanban,
+  Palmtree,
+  Upload,
+  User,
+} from 'lucide-react';
 import { TASK_CODES } from '../constants/taskCodes';
 import type { TimesheetSummary, UserSettings } from '../types/timesheet';
 
@@ -6,24 +17,65 @@ interface SettingsBarProps {
   settings: UserSettings;
   onChangeSettings: (next: UserSettings) => void;
   summary: TimesheetSummary;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
 }
 
 export function SettingsBar({
   settings,
   onChangeSettings,
   summary,
+  onExportBackup,
+  onImportBackup,
 }: SettingsBarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   return (
     <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
       {/* 個人化設定卡片 */}
       <div className="xl:col-span-7 rounded-2xl border border-[#E2E0D8] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold tracking-wider text-[#52525B] uppercase">
-            基本設定（自動儲存於本機）
-          </h2>
-          <span className="text-[11px] text-[#71717A]">
-            匯出至 Entries!K1 與預設上班列
-          </span>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-semibold tracking-wider text-[#52525B] uppercase">
+              基本設定（自動儲存於本機）
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              title="匯出本機設定與休假紀錄 (.json)，方便跨瀏覽器備份還原"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-[#3F3F46] transition hover:border-[#0F5C4D] hover:bg-[#0F5C4D]/5 hover:text-[#0F5C4D]"
+            >
+              <Download className="h-3 w-3" />
+              匯出備份
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="從先前的備份檔 (.json) 還原個人設定與休假紀錄"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-[#3F3F46] transition hover:border-[#0F5C4D] hover:bg-[#0F5C4D]/5 hover:text-[#0F5C4D]"
+            >
+              <Upload className="h-3 w-3" />
+              匯入備份
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  onImportBackup(file);
+                }
+                e.target.value = '';
+              }}
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">

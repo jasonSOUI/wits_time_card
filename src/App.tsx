@@ -22,8 +22,10 @@ import type {
 import { loadTaiwanCalendar } from './utils/calendar';
 import { downloadTimesheetExcel } from './utils/excelExporter';
 import {
+  downloadBackupJson,
   loadDayOverrides,
   loadUserSettings,
+  parseBackupJson,
   saveDayOverrides,
   saveUserSettings,
 } from './utils/storage';
@@ -166,6 +168,35 @@ export default function App() {
     showToast('success', `已清除 ${year} 年 ${month} 月的所有手動調整`);
   }, [monthPrefix, year, month, showToast]);
 
+  const handleExportBackup = useCallback(() => {
+    try {
+      const fileName = downloadBackupJson(settings, overrides);
+      showToast('success', `已匯出備份檔 ${fileName}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '匯出備份失敗';
+      showToast('error', msg);
+    }
+  }, [settings, overrides, showToast]);
+
+  const handleImportBackup = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const restored = parseBackupJson(text);
+        setSettings(restored.settings);
+        setOverrides(restored.overrides);
+        showToast(
+          'success',
+          `已還原設定與 ${restored.overrideCount} 筆休假／覆寫紀錄`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '匯入備份失敗';
+        showToast('error', `匯入失敗：${msg}`);
+      }
+    },
+    [showToast],
+  );
+
   const handleExport = useCallback(async () => {
     setIsExporting(true);
     try {
@@ -303,6 +334,8 @@ export default function App() {
           settings={settings}
           onChangeSettings={setSettings}
           summary={summary}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
         />
 
         {/* 主工作區：左欄月曆 + 右欄即時預覽 */}
