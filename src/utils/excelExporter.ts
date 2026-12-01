@@ -112,8 +112,9 @@ export async function buildTimesheetWorkbookBuffer(
     };
   }
 
-  // 2. 更新表頭 Staff Name (K1)
+  // 2. 更新表頭 Staff Name (K1) 與拉寬 Date 欄 (C) 避免兩位數日期顯示 ####
   sheet.getCell('K1').value = settings.staffName.trim() || 'Jason Huang';
+  sheet.getColumn(3).width = 12;
 
   // 3. 清除原範本第 9 列以下的所有合併儲存格
   const existingMerges = Object.values(

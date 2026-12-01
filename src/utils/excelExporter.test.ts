@@ -62,8 +62,9 @@ describe('ExcelJS 匯出還原驗證 (excelExporter)', () => {
     const entries = wb.getWorksheet('Entries')!;
     const lastRow = 8 + rows.length;
 
-    // 3. K1 Staff Name
+    // 3. K1 Staff Name 與 C 欄 (Date) 寬度足夠顯示 YYYY/MM/DD
     expect(entries.getCell('K1').value).toBe('Jason Huang');
+    expect(entries.getColumn(3).width).toBeGreaterThanOrEqual(12);
 
     // 4. 第 6 列 SUMIF 公式範圍精準對齊 lastRow
     const expectedCols = ['C', 'D', 'E', 'F', 'G', 'H', 'I'];
