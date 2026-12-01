@@ -231,7 +231,7 @@ export default function App() {
                 Timesheet 自動產生器
               </h1>
               <p className="text-[11px] text-[#71717A]">
-                純前端本機運算 · 零機密外流 · 100% 還原公司 Excel 格式
+                純前端本機運算 · 資料存於 localStorage，資料不外洩 · 100% 還原公司 Excel 格式
               </p>
             </div>
           </div>
