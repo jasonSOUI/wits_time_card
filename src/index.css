@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-image: radial-gradient(rgba(15, 92, 77, 0.04) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <dialog> modal scroll containment & backdrop (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(94vw, 640px);
+  max-height: 90dvh;
+  overflow: visible;
+}
+
+dialog::backdrop {
+  background-color: rgba(24, 24, 27, 0.45);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive preview table sticky header (modern-web-guidance: responsive-table) */
+.preview-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 62vh);
+}
+
+.preview-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.preview-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
