@@ -683,6 +683,24 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                   </div>
                 </div>
               )}
+
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => dialogRef.current?.close()}
+                  className="rounded-lg border border-[#D4D2C8] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525B] transition hover:bg-[#F3F2EE]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!validation.valid || blocks.length === 0}
+                  onClick={handleSaveCustom}
+                  className="rounded-lg bg-[#0F5C4D] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0B463B] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  套用自訂請假
+                </button>
+              </div>
             </div>
 
             {/* 工作日加班時段設定（E07_Overtime） */}
@@ -855,37 +873,27 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                           </span>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleSaveCustomOvertime}
-                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
-                      >
-                        套用加班時段
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => dialogRef.current?.close()}
+                          className="rounded-lg border border-[#D4D2C8] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525B] transition hover:bg-[#F3F2EE]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveCustomOvertime}
+                          className="rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
+                        >
+                          套用加班時段
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>
               )}
             </div>
-          </div>
-
-          {/* Modal 底部按鈕 */}
-          <div className="flex items-center justify-end gap-2 border-t border-[#E5E3DC] bg-[#FAF9F6] px-5 py-3.5">
-            <button
-              type="button"
-              onClick={() => dialogRef.current?.close()}
-              className="rounded-xl border border-[#D4D2C8] bg-white px-4 py-2 text-xs font-semibold text-[#52525B] transition hover:bg-[#F3F2EE]"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={!validation.valid || blocks.length === 0}
-              onClick={handleSaveCustom}
-              className="rounded-xl bg-[#0F5C4D] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0B463B] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              套用自訂請假
-            </button>
           </div>
         </div>
       )}
