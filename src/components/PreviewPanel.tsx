@@ -15,10 +15,10 @@ interface PreviewPanelProps {
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function formatExcelDate(dateKey: string): string {
-  // dateKey = YYYY-MM-DD -> 顯示 mm-dd-yy 對齊 Excel 顯示格式
-  const [y, m, d] = dateKey.split('-');
-  return `${m}-${d}-${y.slice(-2)}`;
+function formatPreviewDate(dateKey: string): string {
+  // dateKey = YYYY-MM-DD -> 預覽顯示 mm-dd（匯出 Excel 仍維持原 mm-dd-yy 日期格式）
+  const [, m, d] = dateKey.split('-');
+  return `${m}-${d}`;
 }
 
 export function PreviewPanel({
@@ -160,7 +160,7 @@ export function PreviewPanel({
                       {row.no}
                     </td>
                     <td className="font-mono-num px-2 py-2 whitespace-nowrap font-medium text-[#18181B]">
-                      {formatExcelDate(row.dateKey)}
+                      {formatPreviewDate(row.dateKey)}
                     </td>
                     <td className="max-w-[180px] truncate px-2 py-2 text-[#18181B]" title={row.task}>
                       <span
