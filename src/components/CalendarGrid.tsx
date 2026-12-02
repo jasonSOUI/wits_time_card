@@ -11,6 +11,9 @@ const WEEKDAY_HEADERS = ['週一', '週二', '週三', '週四', '週五', '週�
 function getCellStyle(day: CalendarDayState): string {
   switch (day.effectiveStatus) {
     case 'excluded':
+      if (day.overtimeHours > 0) {
+        return 'border-orange-300 bg-orange-50/75 text-[#18181B] hover:border-orange-400 hover:shadow-sm';
+      }
       return 'border-[#E7E5DF] bg-[#F3F2EE]/80 text-[#A1A1AA] hover:border-[#D4D2C8] hover:bg-[#ECEAE3]';
     case 'national_holiday':
       return 'border-amber-200 bg-amber-50/75 text-[#18181B] hover:border-amber-400 hover:shadow-sm';
@@ -113,7 +116,7 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
               <div className="flex w-full items-start justify-between gap-1">
                 <span
                   className={`font-mono-num text-sm font-bold leading-none ${
-                    day.effectiveStatus === 'excluded'
+                    day.effectiveStatus === 'excluded' && day.overtimeHours === 0
                       ? 'text-[#A1A1AA]'
                       : 'text-[#18181B]'
                   }`}
@@ -141,9 +144,22 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
               {/* 內容狀態膠囊 */}
               <div className="mt-1.5 flex flex-col gap-1">
                 {day.effectiveStatus === 'excluded' && (
-                  <span className="text-[11px] text-[#A1A1AA]">
-                    {day.override?.mode === 'exclude' ? '已排除' : '休假日'}
-                  </span>
+                  day.overtimeHours > 0 ? (
+                    <div className="flex flex-col gap-0.5">
+                      {day.segments.map((seg, idx) => (
+                        <span
+                          key={idx}
+                          className="truncate rounded bg-orange-500/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white"
+                        >
+                          加班 {seg.hours}h
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#A1A1AA]">
+                      {day.override?.mode === 'exclude' ? '已排除' : '休假日'}
+                    </span>
+                  )
                 )}
 
                 {day.effectiveStatus === 'work' && (

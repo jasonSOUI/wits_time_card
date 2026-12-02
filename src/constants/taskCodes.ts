@@ -67,3 +67,11 @@ export const VALID_END_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
 /** 工作日下班後加班時段（18:00 ~ 24:00，最小單位 1 小時） */
 export const VALID_OVERTIME_START_HOURS = [18, 19, 20, 21, 22, 23] as const;
 export const VALID_OVERTIME_END_HOURS = [19, 20, 21, 22, 23, 24] as const;
+
+/** 週末（週六、週日）加班時段（00:00 ~ 24:00，最小單位 1 小時） */
+export const VALID_WEEKEND_OVERTIME_START_HOURS = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+] as const;
+export const VALID_WEEKEND_OVERTIME_END_HOURS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+] as const;

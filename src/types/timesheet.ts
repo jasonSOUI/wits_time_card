@@ -54,6 +54,9 @@ export interface DaySegment {
   description: string;
 }
 
+/** 加班可選模式：工作日下班後 (18~24)、週末全天 (00~24)、或不開放 */
+export type OvertimeMode = 'none' | 'workday' | 'weekend';
+
 /** 月曆單日完整計算狀態 */
 export interface CalendarDayState {
   dateKey: string;              // "YYYY-MM-DD"
@@ -65,7 +68,8 @@ export interface CalendarDayState {
   isMakeupWorkday: boolean;     // 週六/週日但政府公告補班
   isNationalHoliday: boolean;   // 平日且政府公告國定假日/補假
   nationalHolidayName: string;  // TaiwanCalendar 原始假日名稱
-  isWorkdayForOvertime: boolean; // 第一版：僅工作日可設定加班
+  isWorkdayForOvertime: boolean; // 是否允許設定加班（工作日或週末）
+  overtimeMode: OvertimeMode;    // 'workday' (18~24) | 'weekend' (00~24) | 'none'
   override?: DayOverride;
   effectiveStatus: 'work' | 'national_holiday' | 'leave' | 'partial_leave' | 'special_holiday' | 'partial_special_holiday' | 'mixed_time_off' | 'excluded';
   segments: DaySegment[];

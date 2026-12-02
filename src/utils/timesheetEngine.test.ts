@@ -320,4 +320,63 @@ describe('工作日加班時段 (E07_Overtime)', () => {
     expect(summary.totalHours).toBe(summary.includedDays * 8 + 2);
     expect(summary.isAllDaysValid8Hours).toBe(true);
   });
+
+  it('週六與週日支援 00:00~24:00 加班，僅產出 E07_Overtime 列且不計入 8h 基準工作日數', () => {
+    // 2026-12-05 (六)、2026-12-06 (日)
+    expect(
+      validateOvertimeBlocks([{ id: 'w1', startHour: 0, endHour: 4 }], 'weekend'),
+    ).toEqual({ valid: true });
+    expect(
+      validateOvertimeBlocks([{ id: 'w2', startHour: 0, endHour: 24 }], 'weekend'),
+    ).toEqual({ valid: true });
+
+    const calMap = new Map<string, TaiwanCalendarDay>();
+    const overrides: Record<string, DayOverride> = {
+      '2026-12-05': {
+        date: '2026-12-05',
+        mode: 'default',
+        blocks: [],
+        overtimeBlocks: [{ id: 'sat1', startHour: 0, endHour: 4 }],
+      },
+      '2026-12-06': {
+        date: '2026-12-06',
+        mode: 'default',
+        blocks: [],
+        overtimeBlocks: [{ id: 'sun1', startHour: 9, endHour: 17 }],
+      },
+    };
+
+    const { days, rows, summary } = generateMonthTimesheet(
+      2026,
+      12,
+      calMap,
+      overrides,
+      DEFAULT_USER_SETTINGS,
+    );
+
+    const satDay = days.find((d) => d.dateKey === '2026-12-05')!;
+    const sunDay = days.find((d) => d.dateKey === '2026-12-06')!;
+    expect(satDay.overtimeMode).toBe('weekend');
+    expect(sunDay.overtimeMode).toBe('weekend');
+
+    const satRows = rows.filter((r) => r.dateKey === '2026-12-05');
+    expect(satRows).toHaveLength(1);
+    expect(satRows[0].task).toBe(TASK_OVERTIME);
+    expect(satRows[0].projectCode).toBe(DEFAULT_USER_SETTINGS.defaultProjectCode);
+    expect(satRows[0].hours).toBe(4);
+    expect(satRows[0].description).toBe('加班4小時');
+
+    const sunRows = rows.filter((r) => r.dateKey === '2026-12-06');
+    expect(sunRows).toHaveLength(1);
+    expect(sunRows[0].hours).toBe(8);
+    expect(sunRows[0].description).toBe('加班8小時');
+
+    // 週六 (idx 5) 與週日 (idx 6) 統計正確，且基準工作日數維持 23 天
+    expect(summary.weekdayHours[5]).toBe(4);
+    expect(summary.weekdayHours[6]).toBe(8);
+    expect(summary.includedDays).toBe(23);
+    expect(summary.overtimeHours).toBe(12);
+    expect(summary.totalHours).toBe(23 * 8 + 12);
+    expect(summary.isAllDaysValid8Hours).toBe(true);
+  });
 });

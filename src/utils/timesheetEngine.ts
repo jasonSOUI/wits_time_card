@@ -6,6 +6,8 @@ import {
   VALID_OVERTIME_END_HOURS,
   VALID_OVERTIME_START_HOURS,
   VALID_START_HOURS,
+  VALID_WEEKEND_OVERTIME_END_HOURS,
+  VALID_WEEKEND_OVERTIME_START_HOURS,
   WORK_SLOTS,
 } from '../constants/taskCodes';
 import type {
@@ -13,6 +15,7 @@ import type {
   DayOverride,
   DaySegment,
   OvertimeBlock,
+  OvertimeMode,
   TaiwanCalendarDay,
   TimeOffBlock,
   TimesheetRow,
@@ -98,18 +101,26 @@ export function validateTimeOffBlocks(blocks: TimeOffBlock[]): {
   return { valid: true };
 }
 
-/** 檢核工作日下班後加班時段（18:00 ~ 24:00，最小單位 1 小時，不可重疊） */
-export function validateOvertimeBlocks(blocks: OvertimeBlock[]): {
+/** 檢核加班時段（工作日 18:00~24:00、週末 00:00~24:00，最小單位 1 小時，不可重疊） */
+export function validateOvertimeBlocks(
+  blocks: OvertimeBlock[],
+  mode: Exclude<OvertimeMode, 'none'> = 'workday',
+): {
   valid: boolean;
   error?: string;
 } {
+  const validStarts: readonly number[] =
+    mode === 'weekend' ? VALID_WEEKEND_OVERTIME_START_HOURS : VALID_OVERTIME_START_HOURS;
+  const validEnds: readonly number[] =
+    mode === 'weekend' ? VALID_WEEKEND_OVERTIME_END_HOURS : VALID_OVERTIME_END_HOURS;
+
   const occupied = new Set<number>();
 
   for (const block of blocks) {
-    if (!(VALID_OVERTIME_START_HOURS as readonly number[]).includes(block.startHour)) {
+    if (!validStarts.includes(block.startHour)) {
       return { valid: false, error: `無效的加班開始時間：${formatHour(block.startHour)}` };
     }
-    if (!(VALID_OVERTIME_END_HOURS as readonly number[]).includes(block.endHour)) {
+    if (!validEnds.includes(block.endHour)) {
       return { valid: false, error: `無效的加班結束時間：${formatHour(block.endHour)}` };
     }
     if (block.endHour <= block.startHour) {
@@ -131,11 +142,16 @@ export function validateOvertimeBlocks(blocks: OvertimeBlock[]): {
 }
 
 /** 計算加班時段切分（依時間排序，相鄰合併，描述為 加班{N}小時） */
-export function computeOvertimeSegments(blocks: OvertimeBlock[]): DaySegment[] {
+export function computeOvertimeSegments(
+  blocks: OvertimeBlock[],
+  mode: Exclude<OvertimeMode, 'none'> = 'workday',
+): DaySegment[] {
+  const minHour = mode === 'weekend' ? 0 : 18;
+  const maxHour = 24;
   const activeHours = new Set<number>();
   for (const b of blocks) {
     if (b.endHour <= b.startHour) continue;
-    for (let h = Math.max(18, b.startHour); h < Math.min(24, b.endHour); h++) {
+    for (let h = Math.max(minHour, b.startHour); h < Math.min(maxHour, b.endHour); h++) {
       activeHours.add(h);
     }
   }
@@ -327,13 +343,24 @@ export function generateMonthTimesheet(
       }
     }
 
-    // 第一版規則：僅工作日可設定下班後加班（假日、週末休假與排除日不套用加班）
-    const isWorkdayForOvertime =
-      effectiveStatus !== 'excluded' && effectiveStatus !== 'national_holiday';
+    // 加班模式判定：
+    // - 工作日（非排除、非國定假日）：可設定下班後加班 18:00~24:00
+    // - 週六、週日（非補班日且為預設排除狀態）：可設定全天加班 00:00~24:00
+    // - 國定假日（未改回上班）或手動排除日：不開放加班
+    let overtimeMode: OvertimeMode = 'none';
+    if (effectiveStatus !== 'excluded' && effectiveStatus !== 'national_holiday') {
+      overtimeMode = 'workday';
+    } else if (isWeekend && effectiveStatus === 'excluded' && mode !== 'exclude') {
+      overtimeMode = 'weekend';
+    }
+
+    const isWorkdayForOvertime = overtimeMode !== 'none';
 
     const overtimeSegments =
-      isWorkdayForOvertime && override?.overtimeBlocks && override.overtimeBlocks.length > 0
-        ? computeOvertimeSegments(override.overtimeBlocks)
+      overtimeMode !== 'none' &&
+      override?.overtimeBlocks &&
+      override.overtimeBlocks.length > 0
+        ? computeOvertimeSegments(override.overtimeBlocks, overtimeMode)
         : [];
 
     const allSegments = [...segments, ...overtimeSegments];
@@ -351,6 +378,7 @@ export function generateMonthTimesheet(
       isNationalHoliday,
       nationalHolidayName,
       isWorkdayForOvertime,
+      overtimeMode,
       override,
       effectiveStatus,
       segments: allSegments,
@@ -410,11 +438,12 @@ export function computeSummary(
     else holidayHours += row.hours;
   }
 
-  const includedDaysList = days.filter((d) => d.segments.length > 0);
-  const includedDays = includedDaysList.length;
+  // 基準工作日數：只計入有 8h 正常班表／假日的日子（純週末加班不計入 8h 基準天數）
+  const baseDaysList = days.filter((d) => d.totalHours - d.overtimeHours > 0);
+  const includedDays = baseDaysList.length;
   const totalHours = workHours + leaveHours + holidayHours + overtimeHours;
   const isAllDaysValid8Hours =
-    includedDaysList.every((d) => d.totalHours - d.overtimeHours === 8) &&
+    baseDaysList.every((d) => d.totalHours - d.overtimeHours === 8) &&
     totalHours - overtimeHours === includedDays * 8;
 
   return {

@@ -5,6 +5,8 @@ import {
   VALID_OVERTIME_END_HOURS,
   VALID_OVERTIME_START_HOURS,
   VALID_START_HOURS,
+  VALID_WEEKEND_OVERTIME_END_HOURS,
+  VALID_WEEKEND_OVERTIME_START_HOURS,
 } from '../constants/taskCodes';
 import type {
   CalendarDayState,
@@ -48,7 +50,8 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
     if (!dialog) return;
 
     if (day) {
-      setActiveTab('time_off');
+      // 週六、週日預設開啟加班頁籤；平日預設開啟請假頁籤
+      setActiveTab(day.overtimeMode === 'weekend' ? 'overtime' : 'time_off');
       if (day.override?.mode === 'custom_time_off' && day.override.blocks.length > 0) {
         setBlocks(day.override.blocks.map((b) => ({ ...b })));
       } else {
@@ -65,6 +68,8 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
 
       if (day.override?.overtimeBlocks && day.override.overtimeBlocks.length > 0) {
         setOvertimeBlocks(day.override.overtimeBlocks.map((b) => ({ ...b })));
+      } else if (day.overtimeMode === 'weekend') {
+        setOvertimeBlocks([{ id: createId(), startHour: 9, endHour: 12 }]);
       } else {
         setOvertimeBlocks([{ id: createId(), startHour: 18, endHour: 20 }]);
       }
@@ -133,13 +138,26 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
     [blocks, validation.valid],
   );
 
+  const effectiveOvertimeMode = day?.overtimeMode === 'weekend' ? 'weekend' : 'workday';
+  const overtimeStartOptions: readonly number[] =
+    effectiveOvertimeMode === 'weekend'
+      ? VALID_WEEKEND_OVERTIME_START_HOURS
+      : VALID_OVERTIME_START_HOURS;
+  const overtimeEndOptions: readonly number[] =
+    effectiveOvertimeMode === 'weekend'
+      ? VALID_WEEKEND_OVERTIME_END_HOURS
+      : VALID_OVERTIME_END_HOURS;
+
   const overtimeValidation = useMemo(
-    () => validateOvertimeBlocks(overtimeBlocks),
-    [overtimeBlocks],
+    () => validateOvertimeBlocks(overtimeBlocks, effectiveOvertimeMode),
+    [overtimeBlocks, effectiveOvertimeMode],
   );
   const previewOvertimeSegments = useMemo(
-    () => (overtimeValidation.valid ? computeOvertimeSegments(overtimeBlocks) : []),
-    [overtimeBlocks, overtimeValidation.valid],
+    () =>
+      overtimeValidation.valid
+        ? computeOvertimeSegments(overtimeBlocks, effectiveOvertimeMode)
+        : [],
+    [overtimeBlocks, overtimeValidation.valid, effectiveOvertimeMode],
   );
 
   const existingOvertime = day?.override?.overtimeBlocks;
@@ -229,8 +247,8 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
         if (b.id !== id) return b;
         const next = { ...b, ...patch };
         if (next.endHour <= next.startHour) {
-          const nextValidEnd = VALID_OVERTIME_END_HOURS.find((h) => h > next.startHour);
-          if (nextValidEnd) next.endHour = nextValidEnd;
+          const nextValidEnd = overtimeEndOptions.find((h) => h > next.startHour);
+          if (nextValidEnd !== undefined) next.endHour = nextValidEnd;
         }
         return next;
       }),
@@ -238,8 +256,9 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
   };
 
   const addOvertimeBlock = () => {
-    const maxEnd = overtimeBlocks.reduce((m, b) => Math.max(m, b.endHour), 18);
-    const nextStart = maxEnd < 23 ? maxEnd : 21;
+    const minStart = effectiveOvertimeMode === 'weekend' ? 0 : 18;
+    const maxEnd = overtimeBlocks.reduce((m, b) => Math.max(m, b.endHour), minStart);
+    const nextStart = maxEnd < 23 ? maxEnd : Math.max(minStart, 21);
     const nextEnd = Math.min(24, nextStart + 1);
     setOvertimeBlocks((prev) => [
       ...prev,
@@ -752,17 +771,19 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
             </div>
               )}
 
-              {/* 頁籤 2：工作日加班時段設定（E07_Overtime） */}
+              {/* 頁籤 2：加班時段設定（E07_Overtime） */}
               {activeTab === 'overtime' && (
                 <div role="tabpanel" className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-orange-600" />
                   <h2 className="text-xs font-semibold tracking-wider text-orange-900">
-                    自訂加班時段（E07_Overtime · 18:00~24:00）
+                    {effectiveOvertimeMode === 'weekend'
+                      ? '自訂週末加班時段（E07_Overtime · 00:00~24:00）'
+                      : '自訂加班時段（E07_Overtime · 18:00~24:00）'}
                   </h2>
                 </div>
-                {day.isWorkdayForOvertime && (
+                {day.overtimeMode !== 'none' && (
                   <button
                     type="button"
                     onClick={addOvertimeBlock}
@@ -774,19 +795,26 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 )}
               </div>
 
-              {!day.isWorkdayForOvertime ? (
+              {day.overtimeMode === 'none' ? (
                 <p className="rounded-lg border border-orange-200/70 bg-white/80 px-3 py-2.5 text-xs text-[#71717A]">
-                  目前版本僅開放於<strong>工作日</strong>設定下班後加班（18:00~24:00）；假日與週末暫不開放。
+                  國定假日與已排除日期暫不開放加班設定；僅支援<strong>工作日（18:00~24:00）</strong>與<strong>週六、週日（00:00~24:00）</strong>。
                 </p>
               ) : (
                 <>
                   {/* 加班一鍵快選 */}
                   <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                    {[
-                      { label: '加班 1h (18~19)', start: 18, end: 19 },
-                      { label: '加班 2h (18~20)', start: 18, end: 20 },
-                      { label: '加班 3h (18~21)', start: 18, end: 21 },
-                    ].map((preset) => (
+                    {(effectiveOvertimeMode === 'weekend'
+                      ? [
+                          { label: '加班 2h (09~11)', start: 9, end: 11 },
+                          { label: '加班 4h (09~13)', start: 9, end: 13 },
+                          { label: '加班 8h (09~17)', start: 9, end: 17 },
+                        ]
+                      : [
+                          { label: '加班 1h (18~19)', start: 18, end: 19 },
+                          { label: '加班 2h (18~20)', start: 18, end: 20 },
+                          { label: '加班 3h (18~21)', start: 18, end: 21 },
+                        ]
+                    ).map((preset) => (
                       <button
                         key={preset.label}
                         type="button"
@@ -815,7 +843,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                   <div className="space-y-2.5">
                     {overtimeBlocks.map((block, index) => {
                       const hours = Math.max(0, block.endHour - block.startHour);
-                      const validEnds = VALID_OVERTIME_END_HOURS.filter(
+                      const validEnds = overtimeEndOptions.filter(
                         (h) => h > block.startHour,
                       );
 
@@ -846,7 +874,9 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                           <div className="grid grid-cols-2 gap-2.5">
                             <label className="flex flex-col gap-1">
                               <span className="text-[11px] font-medium text-[#71717A]">
-                                開始時間（下班後）
+                                {effectiveOvertimeMode === 'weekend'
+                                  ? '開始時間（00:00 起）'
+                                  : '開始時間（下班後）'}
                               </span>
                               <select
                                 value={block.startHour}
@@ -857,7 +887,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                                 }
                                 className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
                               >
-                                {VALID_OVERTIME_START_HOURS.map((h) => (
+                                {overtimeStartOptions.map((h) => (
                                   <option key={h} value={h}>
                                     {formatHour(h)}
                                   </option>
