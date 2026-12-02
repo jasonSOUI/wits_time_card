@@ -479,189 +479,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
               </div>
             </div>
 
-            {/* 工作日加班時段設定（E07_Overtime） */}
-            <div className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-orange-600" />
-                  <h2 className="text-xs font-semibold tracking-wider text-orange-900 uppercase">
-                    自訂加班時段（E07_Overtime · 18:00~24:00）
-                  </h2>
-                </div>
-                {day.isWorkdayForOvertime && (
-                  <button
-                    type="button"
-                    onClick={addOvertimeBlock}
-                    className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-white px-2.5 py-1 text-xs font-semibold text-orange-700 transition hover:border-orange-500 hover:bg-orange-50"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    新增加班時段
-                  </button>
-                )}
-              </div>
-
-              {!day.isWorkdayForOvertime ? (
-                <p className="rounded-lg border border-orange-200/70 bg-white/80 px-3 py-2.5 text-xs text-[#71717A]">
-                  目前版本僅開放於<strong>工作日</strong>設定下班後加班（18:00~24:00）；假日與週末暫不開放。
-                </p>
-              ) : (
-                <>
-                  {/* 加班一鍵快選 */}
-                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                    {[
-                      { label: '加班 1h (18~19)', start: 18, end: 19 },
-                      { label: '加班 2h (18~20)', start: 18, end: 20 },
-                      { label: '加班 3h (18~21)', start: 18, end: 21 },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() =>
-                          applyOvertimeOverride([
-                            { id: createId(), startHour: preset.start, endHour: preset.end },
-                          ])
-                        }
-                        className="rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-orange-800 transition hover:border-orange-400 hover:bg-orange-100/60"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                    {day.overtimeHours > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => applyOvertimeOverride([])}
-                        className="rounded-lg border border-dashed border-orange-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition hover:border-rose-400 hover:bg-rose-50"
-                      >
-                        清除本日加班
-                      </button>
-                    )}
-                  </div>
-
-                  {/* 自訂加班起訖 */}
-                  <div className="space-y-2.5">
-                    {overtimeBlocks.map((block, index) => {
-                      const hours = Math.max(0, block.endHour - block.startHour);
-                      const validEnds = VALID_OVERTIME_END_HOURS.filter(
-                        (h) => h > block.startHour,
-                      );
-
-                      return (
-                        <div
-                          key={block.id}
-                          className="rounded-xl border border-orange-200/80 bg-white p-3"
-                        >
-                          <div className="mb-2 flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[#3F3F46]">
-                              加班時段 #{index + 1}
-                              <span className="font-mono-num ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[11px] text-orange-800">
-                                加班 {hours} 小時
-                              </span>
-                            </span>
-                            {overtimeBlocks.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => removeOvertimeBlock(block.id)}
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-rose-600 transition hover:bg-rose-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                移除
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <label className="flex flex-col gap-1">
-                              <span className="text-[11px] font-medium text-[#71717A]">
-                                開始時間（下班後）
-                              </span>
-                              <select
-                                value={block.startHour}
-                                onChange={(e) =>
-                                  updateOvertimeBlock(block.id, {
-                                    startHour: Number(e.target.value),
-                                  })
-                                }
-                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
-                              >
-                                {VALID_OVERTIME_START_HOURS.map((h) => (
-                                  <option key={h} value={h}>
-                                    {formatHour(h)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-
-                            <label className="flex flex-col gap-1">
-                              <span className="text-[11px] font-medium text-[#71717A]">
-                                結束時間（最晚 24:00）
-                              </span>
-                              <select
-                                value={block.endHour}
-                                onChange={(e) =>
-                                  updateOvertimeBlock(block.id, {
-                                    endHour: Number(e.target.value),
-                                  })
-                                }
-                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
-                              >
-                                {validEnds.map((h) => (
-                                  <option key={h} value={h}>
-                                    {formatHour(h)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between rounded-lg bg-orange-50/70 px-2.5 py-1.5 text-xs text-orange-900">
-                            <span>
-                              Excel 備註自動填入：<strong>加班{hours}小時</strong>
-                            </span>
-                            <span className="text-[11px] text-orange-700">
-                              帶入預設 Project Code
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {!overtimeValidation.valid && (
-                    <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
-                      <span>{overtimeValidation.error}</span>
-                    </div>
-                  )}
-
-                  {overtimeValidation.valid && previewOvertimeSegments.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/80 bg-white px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="text-[#71717A]">附加加班列：</span>
-                        {previewOvertimeSegments.map((seg, idx) => (
-                          <span
-                            key={idx}
-                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 font-medium text-orange-800"
-                          >
-                            <span>{seg.description}</span>
-                            <span className="font-mono-num opacity-80">
-                              ({formatHour(seg.startHour)}~{formatHour(seg.endHour)})
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleSaveCustomOvertime}
-                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
-                      >
-                        套用加班時段
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
             {/* 自訂請假／特殊假時段區 */}
             <div className="rounded-xl border border-[#E2E0D8] bg-[#FAF9F6] p-4">
               <div className="mb-3 flex items-center justify-between">
@@ -865,6 +682,189 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                     ))}
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* 工作日加班時段設定（E07_Overtime） */}
+            <div className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-orange-600" />
+                  <h2 className="text-xs font-semibold tracking-wider text-orange-900">
+                    自訂加班時段（E07_Overtime · 18:00~24:00）
+                  </h2>
+                </div>
+                {day.isWorkdayForOvertime && (
+                  <button
+                    type="button"
+                    onClick={addOvertimeBlock}
+                    className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-white px-2.5 py-1 text-xs font-semibold text-orange-700 transition hover:border-orange-500 hover:bg-orange-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增加班時段
+                  </button>
+                )}
+              </div>
+
+              {!day.isWorkdayForOvertime ? (
+                <p className="rounded-lg border border-orange-200/70 bg-white/80 px-3 py-2.5 text-xs text-[#71717A]">
+                  目前版本僅開放於<strong>工作日</strong>設定下班後加班（18:00~24:00）；假日與週末暫不開放。
+                </p>
+              ) : (
+                <>
+                  {/* 加班一鍵快選 */}
+                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: '加班 1h (18~19)', start: 18, end: 19 },
+                      { label: '加班 2h (18~20)', start: 18, end: 20 },
+                      { label: '加班 3h (18~21)', start: 18, end: 21 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          applyOvertimeOverride([
+                            { id: createId(), startHour: preset.start, endHour: preset.end },
+                          ])
+                        }
+                        className="rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-orange-800 transition hover:border-orange-400 hover:bg-orange-100/60"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    {day.overtimeHours > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => applyOvertimeOverride([])}
+                        className="rounded-lg border border-dashed border-orange-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition hover:border-rose-400 hover:bg-rose-50"
+                      >
+                        清除本日加班
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 自訂加班起訖 */}
+                  <div className="space-y-2.5">
+                    {overtimeBlocks.map((block, index) => {
+                      const hours = Math.max(0, block.endHour - block.startHour);
+                      const validEnds = VALID_OVERTIME_END_HOURS.filter(
+                        (h) => h > block.startHour,
+                      );
+
+                      return (
+                        <div
+                          key={block.id}
+                          className="rounded-xl border border-orange-200/80 bg-white p-3"
+                        >
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-[#3F3F46]">
+                              加班時段 #{index + 1}
+                              <span className="font-mono-num ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[11px] text-orange-800">
+                                加班 {hours} 小時
+                              </span>
+                            </span>
+                            {overtimeBlocks.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeOvertimeBlock(block.id)}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-rose-600 transition hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                移除
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <label className="flex flex-col gap-1">
+                              <span className="text-[11px] font-medium text-[#71717A]">
+                                開始時間（下班後）
+                              </span>
+                              <select
+                                value={block.startHour}
+                                onChange={(e) =>
+                                  updateOvertimeBlock(block.id, {
+                                    startHour: Number(e.target.value),
+                                  })
+                                }
+                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
+                              >
+                                {VALID_OVERTIME_START_HOURS.map((h) => (
+                                  <option key={h} value={h}>
+                                    {formatHour(h)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                              <span className="text-[11px] font-medium text-[#71717A]">
+                                結束時間（最晚 24:00）
+                              </span>
+                              <select
+                                value={block.endHour}
+                                onChange={(e) =>
+                                  updateOvertimeBlock(block.id, {
+                                    endHour: Number(e.target.value),
+                                  })
+                                }
+                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
+                              >
+                                {validEnds.map((h) => (
+                                  <option key={h} value={h}>
+                                    {formatHour(h)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between rounded-lg bg-orange-50/70 px-2.5 py-1.5 text-xs text-orange-900">
+                            <span>
+                              Excel 備註自動填入：<strong>加班{hours}小時</strong>
+                            </span>
+                            <span className="text-[11px] text-orange-700">
+                              帶入預設 Project Code
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {!overtimeValidation.valid && (
+                    <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{overtimeValidation.error}</span>
+                    </div>
+                  )}
+
+                  {overtimeValidation.valid && previewOvertimeSegments.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/80 bg-white px-3 py-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-[#71717A]">附加加班列：</span>
+                        {previewOvertimeSegments.map((seg, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 font-medium text-orange-800"
+                          >
+                            <span>{seg.description}</span>
+                            <span className="font-mono-num opacity-80">
+                              ({formatHour(seg.startHour)}~{formatHour(seg.endHour)})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSaveCustomOvertime}
+                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
+                      >
+                        套用加班時段
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
