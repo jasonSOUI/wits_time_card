@@ -38,6 +38,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
+  const [activeTab, setActiveTab] = useState<'time_off' | 'overtime'>('time_off');
   const [blocks, setBlocks] = useState<TimeOffBlock[]>([]);
   const [overtimeBlocks, setOvertimeBlocks] = useState<OvertimeBlock[]>([]);
 
@@ -47,6 +48,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
     if (!dialog) return;
 
     if (day) {
+      setActiveTab('time_off');
       if (day.override?.mode === 'custom_time_off' && day.override.blocks.length > 0) {
         setBlocks(day.override.blocks.map((b) => ({ ...b })));
       } else {
@@ -479,8 +481,54 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
               </div>
             </div>
 
-            {/* 自訂請假／特殊假時段區 */}
-            <div className="rounded-xl border border-[#E2E0D8] bg-[#FAF9F6] p-4">
+            {/* 自訂設定頁籤切換列 */}
+            <div>
+              <div
+                role="tablist"
+                aria-label="自訂時段類型"
+                className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl border border-[#E2E0D8] bg-[#F3F2EE] p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'time_off'}
+                  onClick={() => setActiveTab('time_off')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    activeTab === 'time_off'
+                      ? 'bg-white text-[#0F5C4D] shadow-sm'
+                      : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  <span>自訂請假／特殊假</span>
+                  {day.override?.mode === 'custom_time_off' && (
+                    <span className="h-2 w-2 rounded-full bg-rose-500" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'overtime'}
+                  onClick={() => setActiveTab('overtime')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    activeTab === 'overtime'
+                      ? 'bg-white text-orange-700 shadow-sm'
+                      : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>自訂加班 (E07_Overtime)</span>
+                  {day.overtimeHours > 0 && (
+                    <span className="font-mono-num rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white">
+                      {day.overtimeHours}h
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 頁籤 1：自訂請假／特殊假時段區 */}
+              {activeTab === 'time_off' && (
+                <div role="tabpanel" className="rounded-xl border border-[#E2E0D8] bg-[#FAF9F6] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-xs font-semibold tracking-wider text-[#52525B] uppercase">
                   自訂請假／特殊假時段
@@ -702,9 +750,11 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 </button>
               </div>
             </div>
+              )}
 
-            {/* 工作日加班時段設定（E07_Overtime） */}
-            <div className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
+              {/* 頁籤 2：工作日加班時段設定（E07_Overtime） */}
+              {activeTab === 'overtime' && (
+                <div role="tabpanel" className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-orange-600" />
@@ -892,6 +942,8 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                     </div>
                   )}
                 </>
+              )}
+                </div>
               )}
             </div>
           </div>
