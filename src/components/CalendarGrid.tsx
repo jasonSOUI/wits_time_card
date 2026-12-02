@@ -70,6 +70,10 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
             <span className="h-2 w-2 rounded-full bg-blue-500" />
             補班
           </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-orange-700">
+            <span className="h-2 w-2 rounded-full bg-orange-500" />
+            加班
+          </span>
         </div>
       </div>
 
@@ -94,7 +98,9 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
         ))}
 
         {days.map((day) => {
-          const isOverridden = Boolean(day.override && day.override.mode !== 'default');
+          const isOverridden = Boolean(
+            (day.override && day.override.mode !== 'default') || day.overtimeHours > 0,
+          );
 
           return (
             <button
@@ -141,9 +147,16 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
                 )}
 
                 {day.effectiveStatus === 'work' && (
-                  <span className="inline-flex w-fit items-center rounded-md bg-[#0F5C4D]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#0F5C4D]">
-                    上班 8h
-                  </span>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="inline-flex w-fit items-center rounded-md bg-[#0F5C4D]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#0F5C4D]">
+                      上班 8h
+                    </span>
+                    {day.overtimeHours > 0 && (
+                      <span className="inline-flex w-fit items-center rounded bg-orange-500/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white">
+                        加班 {day.overtimeHours}h
+                      </span>
+                    )}
+                  </div>
                 )}
 
                 {day.effectiveStatus === 'national_holiday' && (
@@ -179,6 +192,16 @@ export function CalendarGrid({ days, onSelectDay }: CalendarGridProps) {
                             className="truncate rounded bg-violet-600/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white"
                           >
                             {seg.description} {seg.hours}h
+                          </span>
+                        );
+                      }
+                      if (seg.kind === 'overtime') {
+                        return (
+                          <span
+                            key={idx}
+                            className="truncate rounded bg-orange-500/90 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white"
+                          >
+                            加班 {seg.hours}h
                           </span>
                         );
                       }

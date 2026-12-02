@@ -121,6 +121,9 @@ export function parseBackupJson(rawText: string): {
         date: dateKey,
         mode: e.mode,
         blocks: Array.isArray(e.blocks) ? e.blocks : [],
+        ...(Array.isArray(e.overtimeBlocks) && e.overtimeBlocks.length > 0
+          ? { overtimeBlocks: e.overtimeBlocks }
+          : {}),
       };
     }
   }

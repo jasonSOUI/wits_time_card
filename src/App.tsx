@@ -144,7 +144,10 @@ export default function App() {
     (dateKey: string, override: DayOverride | null) => {
       setOverrides((prev) => {
         const next = { ...prev };
-        if (!override || override.mode === 'default') {
+        const hasOvertime = Boolean(
+          override?.overtimeBlocks && override.overtimeBlocks.length > 0,
+        );
+        if (!override || (override.mode === 'default' && !hasOvertime)) {
           delete next[dateKey];
         } else {
           next[dateKey] = override;

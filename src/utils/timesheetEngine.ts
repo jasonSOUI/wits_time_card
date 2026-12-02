@@ -1,7 +1,10 @@
 import {
   TASK_HOLIDAY,
   TASK_LEAVE,
+  TASK_OVERTIME,
   VALID_END_HOURS,
+  VALID_OVERTIME_END_HOURS,
+  VALID_OVERTIME_START_HOURS,
   VALID_START_HOURS,
   WORK_SLOTS,
 } from '../constants/taskCodes';
@@ -9,6 +12,7 @@ import type {
   CalendarDayState,
   DayOverride,
   DaySegment,
+  OvertimeBlock,
   TaiwanCalendarDay,
   TimeOffBlock,
   TimesheetRow,
@@ -92,6 +96,70 @@ export function validateTimeOffBlocks(blocks: TimeOffBlock[]): {
   }
 
   return { valid: true };
+}
+
+/** 檢核工作日下班後加班時段（18:00 ~ 24:00，最小單位 1 小時，不可重疊） */
+export function validateOvertimeBlocks(blocks: OvertimeBlock[]): {
+  valid: boolean;
+  error?: string;
+} {
+  const occupied = new Set<number>();
+
+  for (const block of blocks) {
+    if (!(VALID_OVERTIME_START_HOURS as readonly number[]).includes(block.startHour)) {
+      return { valid: false, error: `無效的加班開始時間：${formatHour(block.startHour)}` };
+    }
+    if (!(VALID_OVERTIME_END_HOURS as readonly number[]).includes(block.endHour)) {
+      return { valid: false, error: `無效的加班結束時間：${formatHour(block.endHour)}` };
+    }
+    if (block.endHour <= block.startHour) {
+      return { valid: false, error: '加班結束時間必須晚於開始時間' };
+    }
+
+    for (let h = block.startHour; h < block.endHour; h++) {
+      if (occupied.has(h)) {
+        return {
+          valid: false,
+          error: `加班時段重疊（${formatHour(h)}~${formatHour(h + 1)} 重複設定）`,
+        };
+      }
+      occupied.add(h);
+    }
+  }
+
+  return { valid: true };
+}
+
+/** 計算加班時段切分（依時間排序，相鄰合併，描述為 加班{N}小時） */
+export function computeOvertimeSegments(blocks: OvertimeBlock[]): DaySegment[] {
+  const activeHours = new Set<number>();
+  for (const b of blocks) {
+    if (b.endHour <= b.startHour) continue;
+    for (let h = Math.max(18, b.startHour); h < Math.min(24, b.endHour); h++) {
+      activeHours.add(h);
+    }
+  }
+
+  const sorted = Array.from(activeHours).sort((a, b) => a - b);
+  const grouped: { startHour: number; endHour: number; hours: number }[] = [];
+
+  for (const h of sorted) {
+    const prev = grouped[grouped.length - 1];
+    if (prev && prev.endHour === h) {
+      prev.endHour = h + 1;
+      prev.hours += 1;
+    } else {
+      grouped.push({ startHour: h, endHour: h + 1, hours: 1 });
+    }
+  }
+
+  return grouped.map((g) => ({
+    kind: 'overtime',
+    hours: g.hours,
+    startHour: g.startHour,
+    endHour: g.endHour,
+    description: `加班${g.hours}小時`,
+  }));
 }
 
 interface SlotState {
@@ -259,7 +327,18 @@ export function generateMonthTimesheet(
       }
     }
 
-    const totalHours = segments.reduce((sum, s) => sum + s.hours, 0);
+    // 第一版規則：僅工作日可設定下班後加班（假日、週末休假與排除日不套用加班）
+    const isWorkdayForOvertime =
+      effectiveStatus !== 'excluded' && effectiveStatus !== 'national_holiday';
+
+    const overtimeSegments =
+      isWorkdayForOvertime && override?.overtimeBlocks && override.overtimeBlocks.length > 0
+        ? computeOvertimeSegments(override.overtimeBlocks)
+        : [];
+
+    const allSegments = [...segments, ...overtimeSegments];
+    const overtimeHours = overtimeSegments.reduce((sum, s) => sum + s.hours, 0);
+    const totalHours = allSegments.reduce((sum, s) => sum + s.hours, 0);
 
     days.push({
       dateKey,
@@ -271,24 +350,33 @@ export function generateMonthTimesheet(
       isMakeupWorkday,
       isNationalHoliday,
       nationalHolidayName,
+      isWorkdayForOvertime,
       override,
       effectiveStatus,
-      segments,
+      segments: allSegments,
+      overtimeHours,
       totalHours,
     });
 
     // 轉為 Excel Entries 列
-    for (const seg of segments) {
+    for (const seg of allSegments) {
       const isLeave = seg.kind === 'leave';
       const isHoliday = seg.kind === 'holiday';
+      const isOvertime = seg.kind === 'overtime';
 
       rows.push({
         no: rowNo++,
         dateKey,
         date: new Date(Date.UTC(year, month - 1, day)),
         isoWeekday,
-        task: isLeave ? TASK_LEAVE : isHoliday ? TASK_HOLIDAY : settings.defaultTask,
-        // 規格 3.4：只要類型為 O01_Leave，強制將 Project Code 與 SR # 輸出為空值
+        task: isLeave
+          ? TASK_LEAVE
+          : isHoliday
+            ? TASK_HOLIDAY
+            : isOvertime
+              ? TASK_OVERTIME
+              : settings.defaultTask,
+        // 規格 3.4：只要類型為 O01_Leave，強制將 Project Code 與 SR # 輸出為空值；加班帶入預設 Project Code
         projectCode: isLeave ? '' : settings.defaultProjectCode,
         hours: seg.hours,
         srNumber: '',
@@ -312,19 +400,22 @@ export function computeSummary(
   let workHours = 0;
   let leaveHours = 0;
   let holidayHours = 0;
+  let overtimeHours = 0;
 
   for (const row of rows) {
     weekdayHours[row.isoWeekday - 1] += row.hours;
     if (row.kind === 'work') workHours += row.hours;
     else if (row.kind === 'leave') leaveHours += row.hours;
+    else if (row.kind === 'overtime') overtimeHours += row.hours;
     else holidayHours += row.hours;
   }
 
   const includedDaysList = days.filter((d) => d.segments.length > 0);
   const includedDays = includedDaysList.length;
-  const totalHours = workHours + leaveHours + holidayHours;
+  const totalHours = workHours + leaveHours + holidayHours + overtimeHours;
   const isAllDaysValid8Hours =
-    includedDaysList.every((d) => d.totalHours === 8) && totalHours === includedDays * 8;
+    includedDaysList.every((d) => d.totalHours - d.overtimeHours === 8) &&
+    totalHours - overtimeHours === includedDays * 8;
 
   return {
     weekdayHours,
@@ -333,6 +424,7 @@ export function computeSummary(
     workHours,
     leaveHours,
     holidayHours,
+    overtimeHours,
     isAllDaysValid8Hours,
   };
 }

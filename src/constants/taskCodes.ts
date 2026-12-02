@@ -2,6 +2,7 @@ import type { UserSettings } from '../types/timesheet';
 
 export const TASK_LEAVE = 'O01_Leave';
 export const TASK_HOLIDAY = 'O02_Holiday';
+export const TASK_OVERTIME = 'E07_Overtime';
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   staffName: 'Jason Huang',
@@ -62,3 +63,7 @@ export const VALID_START_HOURS = [9, 10, 11, 13, 14, 15, 16, 17] as const;
 
 /** 可選結束時間（排除 13:00） */
 export const VALID_END_HOURS = [10, 11, 12, 14, 15, 16, 17, 18] as const;
+
+/** 工作日下班後加班時段（18:00 ~ 24:00，最小單位 1 小時） */
+export const VALID_OVERTIME_START_HOURS = [18, 19, 20, 21, 22, 23] as const;
+export const VALID_OVERTIME_END_HOURS = [19, 20, 21, 22, 23, 24] as const;

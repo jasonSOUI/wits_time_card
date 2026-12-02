@@ -1,16 +1,24 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { VALID_END_HOURS, VALID_START_HOURS } from '../constants/taskCodes';
+import { AlertCircle, Clock, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  VALID_END_HOURS,
+  VALID_OVERTIME_END_HOURS,
+  VALID_OVERTIME_START_HOURS,
+  VALID_START_HOURS,
+} from '../constants/taskCodes';
 import type {
   CalendarDayState,
   DayOverride,
+  OvertimeBlock,
   TimeOffBlock,
   TimeOffType,
 } from '../types/timesheet';
 import {
   calculateBlockHours,
   computeDaySegments,
+  computeOvertimeSegments,
   formatHour,
+  validateOvertimeBlocks,
   validateTimeOffBlocks,
 } from '../utils/timesheetEngine';
 
@@ -31,6 +39,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
   const titleId = useId();
 
   const [blocks, setBlocks] = useState<TimeOffBlock[]>([]);
+  const [overtimeBlocks, setOvertimeBlocks] = useState<OvertimeBlock[]>([]);
 
   // 當選取日期改變時同步狀態並開啟原生 modal dialog
   useEffect(() => {
@@ -51,6 +60,13 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
           },
         ]);
       }
+
+      if (day.override?.overtimeBlocks && day.override.overtimeBlocks.length > 0) {
+        setOvertimeBlocks(day.override.overtimeBlocks.map((b) => ({ ...b })));
+      } else {
+        setOvertimeBlocks([{ id: createId(), startHour: 18, endHour: 20 }]);
+      }
+
       if (!dialog.open) {
         dialog.showModal();
       }
@@ -115,9 +131,37 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
     [blocks, validation.valid],
   );
 
-  const applyQuickOverride = (override: DayOverride | null) => {
+  const overtimeValidation = useMemo(
+    () => validateOvertimeBlocks(overtimeBlocks),
+    [overtimeBlocks],
+  );
+  const previewOvertimeSegments = useMemo(
+    () => (overtimeValidation.valid ? computeOvertimeSegments(overtimeBlocks) : []),
+    [overtimeBlocks, overtimeValidation.valid],
+  );
+
+  const existingOvertime = day?.override?.overtimeBlocks;
+
+  const applyQuickOverride = (override: DayOverride | null, preserveOvertime = false) => {
     if (!day) return;
-    onSave(day.dateKey, override);
+    if (override && preserveOvertime && existingOvertime && existingOvertime.length > 0) {
+      onSave(day.dateKey, { ...override, overtimeBlocks: existingOvertime });
+    } else {
+      onSave(day.dateKey, override);
+    }
+    dialogRef.current?.close();
+  };
+
+  const applyOvertimeOverride = (nextOvertime: OvertimeBlock[]) => {
+    if (!day || !day.isWorkdayForOvertime) return;
+    const baseMode = day.override?.mode ?? 'default';
+    const baseBlocks = day.override?.blocks ?? [];
+    onSave(day.dateKey, {
+      date: day.dateKey,
+      mode: baseMode,
+      blocks: baseBlocks,
+      overtimeBlocks: nextOvertime,
+    });
     dialogRef.current?.close();
   };
 
@@ -130,8 +174,18 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
         ...b,
         description: b.type === 'special_holiday' ? b.description?.trim() || '補假' : undefined,
       })),
+      ...(existingOvertime && existingOvertime.length > 0
+        ? { overtimeBlocks: existingOvertime }
+        : {}),
     });
     dialogRef.current?.close();
+  };
+
+  const handleSaveCustomOvertime = () => {
+    if (!day || !day.isWorkdayForOvertime || !overtimeValidation.valid || overtimeBlocks.length === 0) {
+      return;
+    }
+    applyOvertimeOverride(overtimeBlocks);
   };
 
   const updateBlock = (id: string, patch: Partial<TimeOffBlock>) => {
@@ -139,7 +193,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
       prev.map((b) => {
         if (b.id !== id) return b;
         const next = { ...b, ...patch };
-        // 若開始時間 >= 結束時間，自動將結束時間調整到下一個合法整點
         if (next.endHour <= next.startHour) {
           const nextValidEnd = VALID_END_HOURS.find((h) => h > next.startHour);
           if (nextValidEnd) next.endHour = nextValidEnd;
@@ -150,7 +203,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
   };
 
   const addSecondBlock = () => {
-    // 找一個尚未被佔用的時段當預設
     const defaultStart = blocks.some((b) => b.endHour <= 12) ? 13 : 9;
     const defaultEnd = defaultStart === 13 ? 18 : 12;
     setBlocks((prev) => [
@@ -169,6 +221,34 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
     setBlocks((prev) => prev.filter((b) => b.id !== id));
   };
 
+  const updateOvertimeBlock = (id: string, patch: Partial<OvertimeBlock>) => {
+    setOvertimeBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== id) return b;
+        const next = { ...b, ...patch };
+        if (next.endHour <= next.startHour) {
+          const nextValidEnd = VALID_OVERTIME_END_HOURS.find((h) => h > next.startHour);
+          if (nextValidEnd) next.endHour = nextValidEnd;
+        }
+        return next;
+      }),
+    );
+  };
+
+  const addOvertimeBlock = () => {
+    const maxEnd = overtimeBlocks.reduce((m, b) => Math.max(m, b.endHour), 18);
+    const nextStart = maxEnd < 23 ? maxEnd : 21;
+    const nextEnd = Math.min(24, nextStart + 1);
+    setOvertimeBlocks((prev) => [
+      ...prev,
+      { id: createId(), startHour: nextStart, endHour: nextEnd },
+    ]);
+  };
+
+  const removeOvertimeBlock = (id: string) => {
+    setOvertimeBlocks((prev) => prev.filter((b) => b.id !== id));
+  };
+
   const originalStatusLabel = day
     ? day.isNationalHoliday
       ? `國定假日（${day.nationalHolidayName}）`
@@ -179,6 +259,10 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
           : '一般上班日'
     : '';
 
+  const hasAnyOverride = Boolean(
+    day && ((day.override && day.override.mode !== 'default') || day.overtimeHours > 0),
+  );
+
   return (
     <dialog
       ref={dialogRef}
@@ -186,7 +270,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       {day && (
-        <div className="flex max-h-[88dvh] w-[min(94vw,600px)] flex-col overflow-hidden rounded-2xl border border-[#D4D2C8] bg-white shadow-2xl">
+        <div className="flex max-h-[88dvh] w-[min(94vw,620px)] flex-col overflow-hidden rounded-2xl border border-[#D4D2C8] bg-white shadow-2xl">
           {/* Modal 標頭 */}
           <div className="flex items-start justify-between gap-3 border-b border-[#E5E3DC] bg-[#FAF9F6] px-5 py-4">
             <div>
@@ -199,7 +283,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 </span>
               </div>
               <p className="mt-1 text-xs text-[#71717A]">
-                可一鍵快速套用休假或自訂多段整點時段（自動扣除 12:00~13:00 午休）
+                可一鍵快速套用休假、自訂請假時段或設定工作日下班後加班（18:00~24:00）
               </p>
             </div>
             <button
@@ -224,11 +308,14 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                   type="button"
                   autoFocus
                   onClick={() =>
-                    applyQuickOverride({
-                      date: day.dateKey,
-                      mode: 'custom_time_off',
-                      blocks: [{ id: createId(), type: 'leave', startHour: 9, endHour: 18 }],
-                    })
+                    applyQuickOverride(
+                      {
+                        date: day.dateKey,
+                        mode: 'custom_time_off',
+                        blocks: [{ id: createId(), type: 'leave', startHour: 9, endHour: 18 }],
+                      },
+                      true,
+                    )
                   }
                   className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-left text-xs font-semibold text-rose-800 transition hover:border-rose-400 hover:bg-rose-100/70"
                 >
@@ -241,11 +328,14 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickOverride({
-                      date: day.dateKey,
-                      mode: 'custom_time_off',
-                      blocks: [{ id: createId(), type: 'leave', startHour: 9, endHour: 12 }],
-                    })
+                    applyQuickOverride(
+                      {
+                        date: day.dateKey,
+                        mode: 'custom_time_off',
+                        blocks: [{ id: createId(), type: 'leave', startHour: 9, endHour: 12 }],
+                      },
+                      true,
+                    )
                   }
                   className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-left text-xs font-semibold text-rose-800 transition hover:border-rose-400 hover:bg-rose-100/70"
                 >
@@ -258,11 +348,14 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickOverride({
-                      date: day.dateKey,
-                      mode: 'custom_time_off',
-                      blocks: [{ id: createId(), type: 'leave', startHour: 13, endHour: 18 }],
-                    })
+                    applyQuickOverride(
+                      {
+                        date: day.dateKey,
+                        mode: 'custom_time_off',
+                        blocks: [{ id: createId(), type: 'leave', startHour: 13, endHour: 18 }],
+                      },
+                      true,
+                    )
                   }
                   className="rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-left text-xs font-semibold text-rose-800 transition hover:border-rose-400 hover:bg-rose-100/70"
                 >
@@ -275,19 +368,22 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickOverride({
-                      date: day.dateKey,
-                      mode: 'custom_time_off',
-                      blocks: [
-                        {
-                          id: createId(),
-                          type: 'special_holiday',
-                          startHour: 9,
-                          endHour: 18,
-                          description: '颱風假',
-                        },
-                      ],
-                    })
+                    applyQuickOverride(
+                      {
+                        date: day.dateKey,
+                        mode: 'custom_time_off',
+                        blocks: [
+                          {
+                            id: createId(),
+                            type: 'special_holiday',
+                            startHour: 9,
+                            endHour: 18,
+                            description: '颱風假',
+                          },
+                        ],
+                      },
+                      true,
+                    )
                   }
                   className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-left text-xs font-semibold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100/70"
                 >
@@ -300,19 +396,22 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    applyQuickOverride({
-                      date: day.dateKey,
-                      mode: 'custom_time_off',
-                      blocks: [
-                        {
-                          id: createId(),
-                          type: 'special_holiday',
-                          startHour: 9,
-                          endHour: 18,
-                          description: '補假',
-                        },
-                      ],
-                    })
+                    applyQuickOverride(
+                      {
+                        date: day.dateKey,
+                        mode: 'custom_time_off',
+                        blocks: [
+                          {
+                            id: createId(),
+                            type: 'special_holiday',
+                            startHour: 9,
+                            endHour: 18,
+                            description: '補假',
+                          },
+                        ],
+                      },
+                      true,
+                    )
                   }
                   className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-left text-xs font-semibold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100/70"
                 >
@@ -322,16 +421,18 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                   </div>
                 </button>
 
-                {/* 依原狀態顯示正常上班 / 排除 / 恢復預設 */}
                 {(day.isNationalHoliday || day.isWeekend || day.effectiveStatus !== 'work') && (
                   <button
                     type="button"
                     onClick={() =>
-                      applyQuickOverride({
-                        date: day.dateKey,
-                        mode: 'force_work',
-                        blocks: [],
-                      })
+                      applyQuickOverride(
+                        {
+                          date: day.dateKey,
+                          mode: 'force_work',
+                          blocks: [],
+                        },
+                        true,
+                      )
                     }
                     className="rounded-xl border border-[#0F5C4D]/30 bg-[#0F5C4D]/8 px-3 py-2 text-left text-xs font-semibold text-[#0F5C4D] transition hover:border-[#0F5C4D] hover:bg-[#0F5C4D]/15"
                   >
@@ -365,7 +466,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                   </button>
                 )}
 
-                {day.override && day.override.mode !== 'default' && (
+                {hasAnyOverride && (
                   <button
                     type="button"
                     onClick={() => applyQuickOverride(null)}
@@ -378,7 +479,190 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
               </div>
             </div>
 
-            {/* 自訂時段區 */}
+            {/* 工作日加班時段設定（E07_Overtime） */}
+            <div className="rounded-xl border border-orange-200/90 bg-orange-50/40 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-orange-600" />
+                  <h2 className="text-xs font-semibold tracking-wider text-orange-900 uppercase">
+                    自訂加班時段（E07_Overtime · 18:00~24:00）
+                  </h2>
+                </div>
+                {day.isWorkdayForOvertime && (
+                  <button
+                    type="button"
+                    onClick={addOvertimeBlock}
+                    className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-white px-2.5 py-1 text-xs font-semibold text-orange-700 transition hover:border-orange-500 hover:bg-orange-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增加班時段
+                  </button>
+                )}
+              </div>
+
+              {!day.isWorkdayForOvertime ? (
+                <p className="rounded-lg border border-orange-200/70 bg-white/80 px-3 py-2.5 text-xs text-[#71717A]">
+                  目前版本僅開放於<strong>工作日</strong>設定下班後加班（18:00~24:00）；假日與週末暫不開放。
+                </p>
+              ) : (
+                <>
+                  {/* 加班一鍵快選 */}
+                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: '加班 1h (18~19)', start: 18, end: 19 },
+                      { label: '加班 2h (18~20)', start: 18, end: 20 },
+                      { label: '加班 3h (18~21)', start: 18, end: 21 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          applyOvertimeOverride([
+                            { id: createId(), startHour: preset.start, endHour: preset.end },
+                          ])
+                        }
+                        className="rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-orange-800 transition hover:border-orange-400 hover:bg-orange-100/60"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    {day.overtimeHours > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => applyOvertimeOverride([])}
+                        className="rounded-lg border border-dashed border-orange-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition hover:border-rose-400 hover:bg-rose-50"
+                      >
+                        清除本日加班
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 自訂加班起訖 */}
+                  <div className="space-y-2.5">
+                    {overtimeBlocks.map((block, index) => {
+                      const hours = Math.max(0, block.endHour - block.startHour);
+                      const validEnds = VALID_OVERTIME_END_HOURS.filter(
+                        (h) => h > block.startHour,
+                      );
+
+                      return (
+                        <div
+                          key={block.id}
+                          className="rounded-xl border border-orange-200/80 bg-white p-3"
+                        >
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-[#3F3F46]">
+                              加班時段 #{index + 1}
+                              <span className="font-mono-num ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[11px] text-orange-800">
+                                加班 {hours} 小時
+                              </span>
+                            </span>
+                            {overtimeBlocks.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeOvertimeBlock(block.id)}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-rose-600 transition hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                移除
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <label className="flex flex-col gap-1">
+                              <span className="text-[11px] font-medium text-[#71717A]">
+                                開始時間（下班後）
+                              </span>
+                              <select
+                                value={block.startHour}
+                                onChange={(e) =>
+                                  updateOvertimeBlock(block.id, {
+                                    startHour: Number(e.target.value),
+                                  })
+                                }
+                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
+                              >
+                                {VALID_OVERTIME_START_HOURS.map((h) => (
+                                  <option key={h} value={h}>
+                                    {formatHour(h)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                              <span className="text-[11px] font-medium text-[#71717A]">
+                                結束時間（最晚 24:00）
+                              </span>
+                              <select
+                                value={block.endHour}
+                                onChange={(e) =>
+                                  updateOvertimeBlock(block.id, {
+                                    endHour: Number(e.target.value),
+                                  })
+                                }
+                                className="font-mono-num h-9 rounded-lg border border-[#D4D2C8] bg-[#FAF9F6] px-2 text-xs text-[#18181B] focus:border-orange-500 focus:bg-white focus:outline-none"
+                              >
+                                {validEnds.map((h) => (
+                                  <option key={h} value={h}>
+                                    {formatHour(h)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between rounded-lg bg-orange-50/70 px-2.5 py-1.5 text-xs text-orange-900">
+                            <span>
+                              Excel 備註自動填入：<strong>加班{hours}小時</strong>
+                            </span>
+                            <span className="text-[11px] text-orange-700">
+                              帶入預設 Project Code
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {!overtimeValidation.valid && (
+                    <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{overtimeValidation.error}</span>
+                    </div>
+                  )}
+
+                  {overtimeValidation.valid && previewOvertimeSegments.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-200/80 bg-white px-3 py-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-[#71717A]">附加加班列：</span>
+                        {previewOvertimeSegments.map((seg, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-2 py-0.5 font-medium text-orange-800"
+                          >
+                            <span>{seg.description}</span>
+                            <span className="font-mono-num opacity-80">
+                              ({formatHour(seg.startHour)}~{formatHour(seg.endHour)})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSaveCustomOvertime}
+                        className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-orange-700"
+                      >
+                        套用加班時段
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* 自訂請假／特殊假時段區 */}
             <div className="rounded-xl border border-[#E2E0D8] bg-[#FAF9F6] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-xs font-semibold tracking-wider text-[#52525B] uppercase">
@@ -425,7 +709,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                       </div>
 
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-                        {/* 類型 */}
                         <label className="sm:col-span-5 flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-[#71717A]">休假類型</span>
                           <select
@@ -447,7 +730,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                           </select>
                         </label>
 
-                        {/* 開始時間 */}
                         <label className="sm:col-span-3 flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-[#71717A]">開始時間</span>
                           <select
@@ -465,7 +747,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                           </select>
                         </label>
 
-                        {/* 結束時間 */}
                         <label className="sm:col-span-4 flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-[#71717A]">結束時間</span>
                           <select
@@ -484,7 +765,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                         </label>
                       </div>
 
-                      {/* 備註 */}
                       <div className="mt-2.5">
                         {block.type === 'leave' ? (
                           <div className="flex items-center justify-between rounded-lg bg-rose-50/70 px-2.5 py-1.5 text-xs text-rose-800">
@@ -528,7 +808,6 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 })}
               </div>
 
-              {/* 錯誤提示 */}
               {!validation.valid && (
                 <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
                   <AlertCircle className="h-4 w-4 shrink-0" />
@@ -536,17 +815,15 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                 </div>
               )}
 
-              {/* 即時 8-Slot 切分結果預覽 */}
               {validation.valid && previewSegments.length > 0 && (
                 <div className="mt-4 rounded-xl border border-[#E2E0D8] bg-white p-3">
                   <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#3F3F46]">
-                    <span>當日 Excel 產出順序即時預覽</span>
+                    <span>當日請假切分即時預覽（09:00~18:00）</span>
                     <span className="font-mono-num text-[11px] text-[#0F5C4D]">
                       合計 8 小時
                     </span>
                   </div>
 
-                  {/* 視覺比例條 */}
                   <div className="mb-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[#F3F2EE]">
                     {previewSegments.map((seg, i) => (
                       <div
@@ -569,10 +846,10 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
                         key={idx}
                         className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium ${
                           seg.kind === 'leave'
-                            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                            ? 'border border-rose-200 bg-rose-50 text-rose-800'
                             : seg.kind === 'holiday'
-                              ? 'bg-violet-50 text-violet-800 border border-violet-200'
-                              : 'bg-[#0F5C4D]/10 text-[#0F5C4D] border border-[#0F5C4D]/20'
+                              ? 'border border-violet-200 bg-violet-50 text-violet-800'
+                              : 'border border-[#0F5C4D]/20 bg-[#0F5C4D]/10 text-[#0F5C4D]'
                         }`}
                       >
                         <span className="font-mono-num font-bold">#{idx + 1}</span>
@@ -607,7 +884,7 @@ export function DayEditModal({ day, onClose, onSave }: DayEditModalProps) {
               onClick={handleSaveCustom}
               className="rounded-xl bg-[#0F5C4D] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0B463B] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              套用自訂時段
+              套用自訂請假
             </button>
           </div>
         </div>

@@ -152,7 +152,9 @@ export function PreviewPanel({
                     ? 'bg-rose-50/60 hover:bg-rose-50'
                     : row.kind === 'holiday'
                       ? 'bg-amber-50/55 hover:bg-amber-50'
-                      : 'bg-white hover:bg-[#FAF9F6]';
+                      : row.kind === 'overtime'
+                        ? 'bg-orange-50/65 hover:bg-orange-50'
+                        : 'bg-white hover:bg-[#FAF9F6]';
 
                 return (
                   <tr key={row.no} className={`transition-colors ${rowBg}`}>
@@ -169,7 +171,9 @@ export function PreviewPanel({
                             ? 'font-semibold text-rose-700'
                             : row.kind === 'holiday'
                               ? 'font-semibold text-amber-800'
-                              : 'text-[#3F3F46]'
+                              : row.kind === 'overtime'
+                                ? 'font-semibold text-orange-700'
+                                : 'text-[#3F3F46]'
                         }
                       >
                         {row.task}

@@ -4,10 +4,17 @@ import { resolve } from 'node:path';
 import {
   calculateBlockHours,
   computeDaySegments,
+  computeOvertimeSegments,
   generateMonthTimesheet,
+  validateOvertimeBlocks,
   validateTimeOffBlocks,
 } from './timesheetEngine';
-import { DEFAULT_USER_SETTINGS, TASK_HOLIDAY, TASK_LEAVE } from '../constants/taskCodes';
+import {
+  DEFAULT_USER_SETTINGS,
+  TASK_HOLIDAY,
+  TASK_LEAVE,
+  TASK_OVERTIME,
+} from '../constants/taskCodes';
 import type { DayOverride, TaiwanCalendarDay, TimeOffBlock } from '../types/timesheet';
 
 function loadCalendarMap(year: number): Map<string, TaiwanCalendarDay> {
@@ -232,5 +239,85 @@ describe('整月產出與台灣行事曆整合 (generateMonthTimesheet)', () => 
     expect(dec25Override[0].task).toBe(DEFAULT_USER_SETTINGS.defaultTask);
     expect(dec25Override[0].description).toBe('');
     expect(dec26Override).toHaveLength(0);
+  });
+});
+
+describe('工作日加班時段 (E07_Overtime)', () => {
+  it('檢核僅允許 18:00~24:00 整點且禁止重疊', () => {
+    expect(validateOvertimeBlocks([{ id: '1', startHour: 18, endHour: 20 }])).toEqual({
+      valid: true,
+    });
+    expect(validateOvertimeBlocks([{ id: '1', startHour: 17, endHour: 20 }]).valid).toBe(
+      false,
+    );
+    expect(validateOvertimeBlocks([{ id: '1', startHour: 20, endHour: 25 }]).valid).toBe(
+      false,
+    );
+    expect(
+      validateOvertimeBlocks([
+        { id: '1', startHour: 18, endHour: 21 },
+        { id: '2', startHour: 20, endHour: 22 },
+      ]).valid,
+    ).toBe(false);
+  });
+
+  it('相鄰加班時段自動合併，輸出 加班{N}小時', () => {
+    const segs = computeOvertimeSegments([
+      { id: '1', startHour: 18, endHour: 19 },
+      { id: '2', startHour: 19, endHour: 20 },
+    ]);
+    expect(segs).toEqual([
+      { kind: 'overtime', hours: 2, startHour: 18, endHour: 20, description: '加班2小時' },
+    ]);
+  });
+
+  it('工作日加班產出 E07_Overtime、帶入預設 Project Code，且假日不套用加班', () => {
+    const calMap = new Map<string, TaiwanCalendarDay>([
+      ['20261225', { date: '20261225', week: '五', isHoliday: true, description: '行憲紀念日' }],
+    ]);
+
+    const overrides: Record<string, DayOverride> = {
+      '2026-12-03': {
+        date: '2026-12-03',
+        mode: 'default',
+        blocks: [],
+        overtimeBlocks: [{ id: 'ot1', startHour: 18, endHour: 20 }],
+      },
+      // 國定假日即使有殘留 overtimeBlocks，第一版也不應產出加班
+      '2026-12-25': {
+        date: '2026-12-25',
+        mode: 'default',
+        blocks: [],
+        overtimeBlocks: [{ id: 'ot2', startHour: 18, endHour: 20 }],
+      },
+    };
+
+    const { days, rows, summary } = generateMonthTimesheet(
+      2026,
+      12,
+      calMap,
+      overrides,
+      DEFAULT_USER_SETTINGS,
+    );
+
+    const dec3Rows = rows.filter((r) => r.dateKey === '2026-12-03');
+    expect(dec3Rows).toHaveLength(2);
+    expect(dec3Rows[0].task).toBe(DEFAULT_USER_SETTINGS.defaultTask);
+    expect(dec3Rows[0].hours).toBe(8);
+    expect(dec3Rows[1].task).toBe(TASK_OVERTIME);
+    expect(dec3Rows[1].projectCode).toBe(DEFAULT_USER_SETTINGS.defaultProjectCode);
+    expect(dec3Rows[1].hours).toBe(2);
+    expect(dec3Rows[1].description).toBe('加班2小時');
+
+    // 12/25 國定假日不可套用加班
+    const dec25Day = days.find((d) => d.dateKey === '2026-12-25')!;
+    expect(dec25Day.isWorkdayForOvertime).toBe(false);
+    const dec25Rows = rows.filter((r) => r.dateKey === '2026-12-25');
+    expect(dec25Rows).toHaveLength(1);
+    expect(dec25Rows[0].task).toBe(TASK_HOLIDAY);
+
+    expect(summary.overtimeHours).toBe(2);
+    expect(summary.totalHours).toBe(summary.includedDays * 8 + 2);
+    expect(summary.isAllDaysValid8Hours).toBe(true);
   });
 });

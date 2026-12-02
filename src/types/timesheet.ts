@@ -24,6 +24,13 @@ export interface TimeOffBlock {
   description?: string; // leave 預設由時數自動生成 "請假{N}小時"；special_holiday 如 "颱風假"/"補假"
 }
 
+/** 工作日下班後加班時段（18:00 ~ 24:00，1 小時整點為單位） */
+export interface OvertimeBlock {
+  id: string;
+  startHour: number;    // 18, 19, 20, 21, 22, 23
+  endHour: number;      // 19, 20, 21, 22, 23, 24 (且 endHour > startHour)
+}
+
 /** 使用者針對特定日期的手動覆寫設定（依 "YYYY-MM-DD" 儲存） */
 export type DayModeOverride =
   | 'default'         // 跟隨 TaiwanCalendar 與平日／週末預設規則
@@ -32,14 +39,15 @@ export type DayModeOverride =
   | 'custom_time_off'; // 依 blocks 套用請假／颱風假／補假
 
 export interface DayOverride {
-  date: string;           // "YYYY-MM-DD"
+  date: string;                    // "YYYY-MM-DD"
   mode: DayModeOverride;
-  blocks: TimeOffBlock[]; // 當 mode === 'custom_time_off' 時生效
+  blocks: TimeOffBlock[];          // 當 mode === 'custom_time_off' 時生效
+  overtimeBlocks?: OvertimeBlock[]; // 工作日下班後加班時段（E07_Overtime）
 }
 
 /** 單日時間軸切分後的片段 */
 export interface DaySegment {
-  kind: 'work' | 'holiday' | 'leave';
+  kind: 'work' | 'holiday' | 'leave' | 'overtime';
   hours: number;
   startHour: number;
   endHour: number;
@@ -57,9 +65,11 @@ export interface CalendarDayState {
   isMakeupWorkday: boolean;     // 週六/週日但政府公告補班
   isNationalHoliday: boolean;   // 平日且政府公告國定假日/補假
   nationalHolidayName: string;  // TaiwanCalendar 原始假日名稱
+  isWorkdayForOvertime: boolean; // 第一版：僅工作日可設定加班
   override?: DayOverride;
   effectiveStatus: 'work' | 'national_holiday' | 'leave' | 'partial_leave' | 'special_holiday' | 'partial_special_holiday' | 'mixed_time_off' | 'excluded';
   segments: DaySegment[];
+  overtimeHours: number;
   totalHours: number;
 }
 
@@ -74,7 +84,7 @@ export interface TimesheetRow {
   hours: number;        // H 欄 Time
   srNumber: string;     // I 欄 SR #（固定 "" 留給使用者填）
   description: string;  // J:L 欄 Description
-  kind: 'work' | 'holiday' | 'leave'; // 供前端預覽著色用
+  kind: 'work' | 'holiday' | 'leave' | 'overtime'; // 供前端預覽著色用
 }
 
 /** 週一～週日統計與月度摘要 */
@@ -85,6 +95,7 @@ export interface TimesheetSummary {
   workHours: number;
   leaveHours: number;
   holidayHours: number;
+  overtimeHours: number;
   isAllDaysValid8Hours: boolean;
 }
 

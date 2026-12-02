@@ -145,12 +145,17 @@ export function SettingsBar({
               {summary.totalHours}
               <span className="ml-1 text-xs font-normal text-[#71717A]">hr</span>
             </div>
-            <div className="mt-1 flex items-center gap-1 text-[11px] text-[#0F5C4D]">
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-[#0F5C4D]">
               <CheckCircle2 className="h-3 w-3 shrink-0" />
               <span>
                 {summary.includedDays} 天 × 8h{' '}
                 <span className="whitespace-nowrap">(含假日)</span>
               </span>
+              {summary.overtimeHours > 0 && (
+                <span className="font-mono-num rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">
+                  +加班 {summary.overtimeHours}h
+                </span>
+              )}
             </div>
           </div>
         </div>
